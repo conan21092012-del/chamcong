@@ -136,31 +136,35 @@ function closeModal() {
 // -------------------- Auth & Bootstrap --------------------
 
 async function loadBootstrap() {
-  const data = await api("/api/bootstrap");
-  state.stores = data.stores;
-  state.shifts = data.shifts;
-
   const container = $("demo-accounts");
-  container.innerHTML = data.accounts
-    .map((acc) => {
-      const defaultPin = acc.role === "manager" ? "9999" : "1234";
-      const roleLabel = acc.role === "manager" ? "Quản lý" : "Bán hàng";
-      return `
-        <button type="button" class="demo-chip" data-code="${escapeHtml(acc.emp_code)}" data-pin="${defaultPin}">
-          <strong>${escapeHtml(acc.emp_code)} — ${escapeHtml(acc.full_name)}</strong>
-          <span>${roleLabel} • PIN: ${defaultPin}</span>
-        </button>
-      `;
-    })
-    .join("");
+  try {
+    const data = await api("/api/bootstrap");
+    state.stores = data.stores;
+    state.shifts = data.shifts;
 
-  container.querySelectorAll(".demo-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      $("login-code").value = btn.dataset.code;
-      $("login-pin").value = btn.dataset.pin;
-      $("login-form").requestSubmit();
+    container.innerHTML = data.accounts
+      .map((acc) => {
+        const defaultPin = acc.role === "manager" ? "9999" : "1234";
+        const roleLabel = acc.role === "manager" ? "Quản lý" : "Bán hàng";
+        return `
+          <button type="button" class="demo-chip" data-code="${escapeHtml(acc.emp_code)}" data-pin="${defaultPin}">
+            <strong>${escapeHtml(acc.emp_code)} — ${escapeHtml(acc.full_name)}</strong>
+            <span>${roleLabel} • PIN: ${defaultPin}</span>
+          </button>
+        `;
+      })
+      .join("");
+
+    container.querySelectorAll(".demo-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("login-code").value = btn.dataset.code;
+        $("login-pin").value = btn.dataset.pin;
+        $("login-form").requestSubmit();
+      });
     });
-  });
+  } catch (err) {
+    container.innerHTML = `<div class="muted" style="grid-column:1/-1;color:#b91c1c;">${escapeHtml(err.message)}</div>`;
+  }
 }
 
 async function handleLogin(e) {

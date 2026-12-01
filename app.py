@@ -35,6 +35,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="App Chấm Công Nhân Viên Bán Hàng", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/css", StaticFiles(directory=STATIC_DIR / "css"), name="css")
+app.mount("/js", StaticFiles(directory=STATIC_DIR / "js"), name="js")
 
 
 # -------------------- Auth Helpers --------------------
@@ -357,6 +359,11 @@ def pwa_manifest():
 @app.get("/sw.js", include_in_schema=False)
 def pwa_service_worker():
     return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript")
+
+
+@app.get("/icon.svg", include_in_schema=False)
+def pwa_icon():
+    return FileResponse(STATIC_DIR / "icon.svg", media_type="image/svg+xml")
 
 
 def get_lan_ips() -> List[str]:

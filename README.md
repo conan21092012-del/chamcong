@@ -25,6 +25,12 @@ Nhấn đúp vào `start.bat` hoặc chạy lệnh:
 - **Trên điện thoại (cùng mạng Wi-Fi)**: mở địa chỉ LAN hiển thị trong cửa sổ `start.bat` hoặc trong tab **Nhân sự & Ca** của Quản lý (ví dụ `http://192.168.1.24:8000`), sau đó chọn **"Thêm vào màn hình chính"** (Add to Home Screen) trên Chrome/Safari để dùng như ứng dụng di động (PWA).
 - **Lưu ý tường lửa Windows**: Nếu điện thoại cùng Wi-Fi không vào được cổng `8000`, hãy cho phép Python/cổng `8000` qua Windows Defender Firewall.
 
-## Tài khoản mẫu (tạo sẵn trong SQLite)
+## Deploy lên Cloudflare Workers + D1 (Online 24/7)
+Repo đã cấu hình sẵn [wrangler.jsonc](wrangler.jsonc), [src/worker.js](src/worker.js), [src/xlsx.js](src/xlsx.js) và [schema.sql](schema.sql) để chạy trực tiếp trên Cloudflare Workers + Cloudflare D1 (SQLite đám mây):
+1. Trong **Cloudflare Dashboard → Storage & Databases → D1 SQL Database**, tạo 1 database mới (ví dụ `chamcong-db`) và copy **Database ID**.
+2. Mở [wrangler.jsonc](wrangler.jsonc), bỏ comment mục `d1_databases` và dán đúng `database_id` vào (hoặc gắn binding tên `DB` trong mục **Settings → Bindings** của Worker `chamcong`).
+3. Push lên GitHub (hoặc deploy qua Wrangler). Worker sẽ tự động tạo bảng và dữ liệu mẫu ngay trong lần truy cập đầu tiên.
+
+## Tài khoản mẫu (tạo sẵn trong SQLite / D1)
 - **Quản lý**: `QL001` — PIN: `9999`
 - **Nhân viên bán hàng**: `NV001`, `NV002`, `NV003`, `NV004` — PIN: `1234`

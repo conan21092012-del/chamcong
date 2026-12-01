@@ -45,6 +45,15 @@ def test_health_and_bootstrap(client: TestClient):
     sw = client.get("/sw.js")
     assert sw.status_code == 200
 
+    css = client.get("/css/styles.css")
+    assert css.status_code == 200
+
+    js = client.get("/js/app.js")
+    assert js.status_code == 200
+
+    icon = client.get("/icon.svg")
+    assert icon.status_code == 200
+
     srv = client.get("/api/server-info")
     assert srv.status_code == 200
     assert "lan_urls" in srv.json()

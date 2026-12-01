@@ -1,9 +1,9 @@
-const CACHE_NAME = "salestime-shell-v5";
+const CACHE_NAME = "salestime-shell-v6";
 const SHELL_ASSETS = [
   "/",
-  "/static/css/styles.css",
-  "/static/js/app.js",
-  "/static/icon.svg",
+  "/css/styles.css",
+  "/js/app.js",
+  "/icon.svg",
   "/manifest.json"
 ];
 
