@@ -8,14 +8,12 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/manifest.json", "/sw.js", "/icon.svg"]
-  }
-  // Sau khi tạo Cloudflare D1 database (tên ví dụ: chamcong-db),
-  // hãy bỏ comment khối dưới và điền đúng database_id của bạn, rồi push lại GitHub:
-  // "d1_databases": [
-  //   {
-  //     "binding": "DB",
-  //     "database_name": "chamcong-db",
-  //     "database_id": "PASTE_YOUR_D1_DATABASE_ID_HERE"
-  //   }
-  // ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "chamcong-db",
+      "database_id": "8fb15726-3261-4fb7-9a26-31ed87c0a29b"
+    }
+  ]
 }
