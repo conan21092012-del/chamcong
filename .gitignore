@@ -6,3 +6,4 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 .env
+push-github.bat
