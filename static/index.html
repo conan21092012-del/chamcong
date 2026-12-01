@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="SalesTime" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
+  <title>SalesTime — Chấm Công Nhân Viên Bán Hàng</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- LOGIN VIEW -->
+  <section id="login-view" class="login-screen">
+    <div class="login-card">
+      <div class="brand-row">
+        <div class="brand-logo">ST</div>
+        <div>
+          <h1>SalesTime</h1>
+          <p class="muted">Hệ thống chấm công &amp; tính hoa hồng nhân viên bán hàng</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="stack-md">
+        <div class="form-group">
+          <label for="login-code">Mã nhân viên</label>
+          <input id="login-code" type="text" placeholder="Ví dụ: NV001 hoặc QL001" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="login-pin">Mã PIN</label>
+          <input id="login-pin" type="password" placeholder="Nhập mã PIN (mặc định 1234 / 9999)" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Đăng nhập</button>
+      </form>
+
+      <div class="demo-box">
+        <div class="demo-title">Đăng nhập nhanh tài khoản mẫu (SQLite):</div>
+        <div id="demo-accounts" class="demo-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-inline">
+          <div class="brand-logo sm">ST</div>
+          <div>
+            <div class="brand-name">SalesTime</div>
+            <div class="brand-sub" id="header-store-info">Showroom</div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="btn-install-pwa" class="btn btn-outline btn-sm hidden" type="button">Cài App</button>
+          <div class="clock-pill" id="header-clock">--:--:--</div>
+          <div class="user-pill">
+            <span class="user-name" id="header-user-name">--</span>
+            <span class="badge" id="header-user-role">Nhân viên</span>
+          </div>
+          <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Đăng xuất</button>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" id="nav-tabs">
+        <button class="nav-tab active" data-tab="checkin">Chấm công</button>
+        <button class="nav-tab" data-tab="dashboard">Tổng quan</button>
+        <button class="nav-tab" data-tab="logs">Bảng công</button>
+        <button class="nav-tab" data-tab="payroll">Lương &amp; Hoa hồng</button>
+        <button class="nav-tab" data-tab="leaves">Đơn từ</button>
+        <button class="nav-tab manager-only hidden" data-tab="admin">Nhân sự &amp; Ca</button>
+      </nav>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB: CHECKIN / CHECKOUT -->
+      <section id="tab-checkin" class="tab-panel active">
+        <div class="checkin-grid">
+          <div class="card checkin-hero">
+            <div class="hero-date" id="checkin-date-label">--</div>
+            <div class="hero-time" id="checkin-clock">--:--:--</div>
+            <div class="hero-status" id="checkin-status-banner">Đang tải trạng thái ca làm việc...</div>
+
+            <!-- Check-in Form -->
+            <div id="checkin-form-box" class="stack-md">
+              <div class="grid-2">
+                <div class="form-group">
+                  <label for="ci-store">Cửa hàng / Điểm bán</label>
+                  <select id="ci-store"></select>
+                </div>
+                <div class="form-group">
+                  <label for="ci-shift">Ca làm việc</label>
+                  <select id="ci-shift"></select>
+                </div>
+              </div>
+
+              <div class="gps-box" id="gps-box">
+                <div>
+                  <div class="gps-title">Vị trí GPS</div>
+                  <div class="gps-detail" id="gps-status-text">Chưa lấy tọa độ</div>
+                </div>
+                <div class="btn-row">
+                  <button type="button" id="btn-get-gps" class="btn btn-outline btn-sm">Lấy GPS thực</button>
+                  <button type="button" id="btn-sim-gps" class="btn btn-ghost btn-sm">Giả lập tại cửa hàng</button>
+                </div>
+              </div>
+
+              <div class="camera-box">
+                <div class="camera-header">
+                  <span>Ảnh xác thực (tùy chọn)</span>
+                  <div class="btn-row">
+                    <button type="button" id="btn-mobile-cam" class="btn btn-outline btn-sm">Chụp / Chọn ảnh</button>
+                    <button type="button" id="btn-start-cam" class="btn btn-outline btn-sm">Bật Webcam</button>
+                    <button type="button" id="btn-snap-cam" class="btn btn-secondary btn-sm hidden">Chụp ảnh</button>
+                    <button type="button" id="btn-clear-cam" class="btn btn-ghost btn-sm hidden">Xóa ảnh</button>
+                  </div>
+                </div>
+                <input id="cam-file-input" type="file" accept="image/*" capture="user" class="hidden" />
+                <video id="cam-video" class="cam-preview hidden" autoplay playsinline muted></video>
+                <canvas id="cam-canvas" class="hidden"></canvas>
+                <img id="cam-photo-preview" class="cam-preview hidden" alt="Ảnh chấm công" />
+              </div>
+
+              <div class="form-group">
+                <label for="ci-note">Ghi chú vào ca</label>
+                <input id="ci-note" type="text" placeholder="Ví dụ: Đã mở quầy, kiểm tra tồn kho..." />
+              </div>
+
+              <button type="button" id="btn-check-in" class="btn btn-primary btn-xl btn-block">
+                CHECK-IN VÀO CA
+              </button>
+            </div>
+
+            <!-- Check-out Form -->
+            <div id="checkout-form-box" class="stack-md hidden">
+              <div class="active-shift-card" id="active-shift-info"></div>
+
+              <div class="grid-2">
+                <div class="form-group">
+                  <label for="co-sales">Doanh số bán hàng trong ca (VNĐ)</label>
+                  <input id="co-sales" type="number" min="0" step="1" value="0" placeholder="Ví dụ: 5500000" />
+                </div>
+                <div class="form-group">
+                  <label for="co-orders">Số đơn hàng đã chốt</label>
+                  <input id="co-orders" type="number" min="0" step="1" value="0" placeholder="Ví dụ: 6" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="co-note">Ghi chú bàn giao ca</label>
+                <input id="co-note" type="text" placeholder="Ví dụ: Đã chốt doanh thu, bàn giao tiền mặt..." />
+              </div>
+
+              <button type="button" id="btn-check-out" class="btn btn-danger btn-xl btn-block">
+                CHECK-OUT TAN CA
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Lượt chấm công hôm nay của bạn</h2>
+              <button type="button" id="btn-refresh-today" class="btn btn-ghost btn-sm">Làm mới</button>
+            </div>
+            <div id="today-my-logs" class="stack-sm"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="card-header mb-md">
+          <h2>Tổng quan hoạt động hôm nay</h2>
+          <div class="btn-row">
+            <input type="date" id="dash-date" class="input-sm" />
+            <button type="button" id="btn-refresh-dash" class="btn btn-outline btn-sm">Cập nhật</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="dash-kpis"></div>
+
+        <div class="card mt-md">
+          <div class="card-header">
+            <h3>Nhật ký chấm công trong ngày</h3>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nhân viên</th>
+                  <th>Cửa hàng</th>
+                  <th>Ca làm</th>
+                  <th>Giờ vào</th>
+                  <th>Giờ ra</th>
+                  <th>Số giờ</th>
+                  <th>Doanh số</th>
+                  <th>Trạng thái</th>
+                </tr>
+              </thead>
+              <tbody id="dash-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: ATTENDANCE LOGS -->
+      <section id="tab-logs" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Bảng chấm công chi tiết</h2>
+            <div class="filter-bar">
+              <input type="month" id="logs-month" class="input-sm" />
+              <input type="date" id="logs-date" class="input-sm" title="Lọc theo ngày cụ thể" />
+              <select id="logs-store" class="input-sm manager-only hidden">
+                <option value="">Tất cả cửa hàng</option>
+              </select>
+              <select id="logs-employee" class="input-sm manager-only hidden">
+                <option value="">Tất cả nhân viên</option>
+              </select>
+              <select id="logs-status" class="input-sm">
+                <option value="">Tất cả trạng thái</option>
+                <option value="present">Đúng giờ</option>
+                <option value="late">Đi muộn</option>
+                <option value="early_leave">Về sớm</option>
+                <option value="late_and_early">Muộn &amp; Về sớm</option>
+              </select>
+              <button type="button" id="btn-filter-logs" class="btn btn-primary btn-sm">Lọc</button>
+              <button type="button" id="btn-clear-date" class="btn btn-ghost btn-sm">Cả tháng</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th>Nhân viên</th>
+                  <th>Cửa hàng</th>
+                  <th>Ca</th>
+                  <th>Check-in</th>
+                  <th>Check-out</th>
+                  <th>Giờ công</th>
+                  <th>Doanh số (Đơn)</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="logs-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: PAYROLL & COMMISSION -->
+      <section id="tab-payroll" class="tab-panel">
+        <div class="card mb-md">
+          <div class="card-header">
+            <div>
+              <h2>Bảng tính công, Lương &amp; Hoa hồng bán hàng</h2>
+              <p class="muted">Lương giờ (lương cơ bản / 208h) + Tăng ca (x1.5) + Hoa hồng doanh số + Phụ cấp + Thưởng tháng - Khấu trừ đi muộn (50.000đ/lần)</p>
+            </div>
+            <div class="filter-bar">
+              <input type="month" id="payroll-month" class="input-sm" />
+              <select id="payroll-store" class="input-sm manager-only hidden">
+                <option value="">Tất cả cửa hàng</option>
+              </select>
+              <button type="button" id="btn-load-payroll" class="btn btn-primary btn-sm">Tính bảng lương</button>
+              <button type="button" id="btn-open-add-bonus" class="btn btn-outline btn-sm manager-only hidden">+ Thêm khoản thưởng</button>
+              <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm manager-only hidden">Xuất Excel (CSV)</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã NV</th>
+                  <th>Họ tên</th>
+                  <th>Cửa hàng</th>
+                  <th>Ngày/Ca</th>
+                  <th>Giờ làm (OT)</th>
+                  <th>Đi muộn</th>
+                  <th>Doanh số (Đơn)</th>
+                  <th>Lương giờ + OT</th>
+                  <th>Hoa hồng</th>
+                  <th>Phụ cấp + Thưởng</th>
+                  <th>Khấu trừ</th>
+                  <th>Thực lĩnh</th>
+                </tr>
+              </thead>
+              <tbody id="payroll-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Các khoản thưởng trong tháng</h3>
+          </div>
+          <div id="bonuses-list" class="stack-sm"></div>
+        </div>
+      </section>
+
+      <!-- TAB: LEAVE REQUESTS -->
+      <section id="tab-leaves" class="tab-panel">
+        <div class="checkin-grid">
+          <div class="card">
+            <h2 class="mb-md">Gửi đơn nghỉ phép / Giải trình công</h2>
+            <form id="leave-form" class="stack-md">
+              <div class="form-group">
+                <label for="lr-type">Loại đơn</label>
+                <select id="lr-type">
+                  <option value="leave">Xin nghỉ phép</option>
+                  <option value="late_explain">Giải trình đi muộn</option>
+                  <option value="missed_punch">Bổ sung quên check-in/out</option>
+                </select>
+              </div>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label for="lr-date">Ngày áp dụng</label>
+                  <input id="lr-date" type="date" required />
+                </div>
+                <div class="form-group">
+                  <label for="lr-shift">Ca làm việc</label>
+                  <select id="lr-shift"></select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="lr-reason">Lý do chi tiết</label>
+                <textarea id="lr-reason" rows="3" placeholder="Nhập lý do cụ thể..." required></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary">Gửi đơn</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Danh sách đơn từ</h2>
+              <button type="button" id="btn-refresh-leaves" class="btn btn-ghost btn-sm">Làm mới</button>
+            </div>
+            <div id="leaves-list" class="stack-sm"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: ADMIN (MANAGER ONLY) -->
+      <section id="tab-admin" class="tab-panel">
+        <div class="card mb-md">
+          <div class="card-header">
+            <h2>Quản lý nhân sự &amp; Tài khoản</h2>
+            <div class="btn-row">
+              <button type="button" id="btn-open-add-bonus-admin" class="btn btn-outline btn-sm">+ Nhập khoản thưởng</button>
+              <button type="button" id="btn-open-add-emp" class="btn btn-primary btn-sm">+ Thêm tài khoản</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã NV</th>
+                  <th>Họ tên</th>
+                  <th>Vai trò</th>
+                  <th>Cửa hàng</th>
+                  <th>Ca mặc định</th>
+                  <th>Lương cơ bản</th>
+                  <th>Phụ cấp</th>
+                  <th>Hoa hồng</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="admin-emp-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>Cửa hàng / Điểm bán</h3>
+              <button type="button" id="btn-open-add-store" class="btn btn-outline btn-sm">+ Thêm cửa hàng</button>
+            </div>
+            <div id="admin-stores-list" class="stack-sm"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Ca làm việc</h3>
+              <button type="button" id="btn-open-add-shift" class="btn btn-outline btn-sm">+ Thêm ca</button>
+            </div>
+            <div id="admin-shifts-list" class="stack-sm"></div>
+          </div>
+        </div>
+
+        <div class="card mt-md">
+          <div class="card-header">
+            <h3>Truy cập trên điện thoại (Wi-Fi nội bộ / Cài App)</h3>
+          </div>
+          <div id="mobile-access-info" class="stack-sm">
+            <div class="muted">Đang kiểm tra địa chỉ mạng LAN...</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MOBILE BOTTOM NAV -->
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Điều hướng di động">
+      <button class="mobile-nav-item active" data-tab="checkin" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>Chấm công</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="dashboard" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+        <span>Tổng quan</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="logs" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        <span>Bảng công</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="payroll" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <span>Lương</span>
+      </button>
+      <button class="mobile-nav-item" data-tab="leaves" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15h6M9 11h6"/></svg>
+        <span>Đơn từ</span>
+      </button>
+      <button class="mobile-nav-item manager-only hidden" data-tab="admin" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Quản lý</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Chi tiết</h3>
+        <button type="button" id="modal-close" class="btn btn-ghost btn-sm">Đóng</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

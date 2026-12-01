@@ -1,0 +1,19 @@
+{
+  "name": "SalesTime — Chấm Công Bán Hàng",
+  "short_name": "SalesTime",
+  "description": "Web app chấm công, theo dõi ca làm và tính hoa hồng cho nhân viên bán hàng trên máy tính và điện thoại.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6f8",
+  "theme_color": "#0f766e",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
