@@ -145,6 +145,39 @@ assert.equal(attXlsxRes.status, 200);
 const attBytes = new Uint8Array(await attXlsxRes.arrayBuffer());
 await Bun.write("tests/tmp_worker_att.xlsx", attBytes);
 
+// 5. Store & Shift edit / delete
+const stCreate = await req(env, "/api/stores", {
+  method: "POST",
+  token: mgrToken,
+  body: { code: "CH99", name: "Cửa hàng Tạm", address: "123 ABC", lat: 10.77, lng: 106.7, radius_m: 200 },
+});
+assert.equal(stCreate.status, 201);
+const newStoreId = (await stCreate.json()).id;
+
+const stEdit = await req(env, `/api/stores/${newStoreId}`, {
+  method: "PATCH",
+  token: mgrToken,
+  body: { name: "Cửa hàng Đã Sửa", radius_m: 400 },
+});
+assert.equal(stEdit.status, 200);
+
+const stDelUsed = await req(env, "/api/stores/1", { method: "DELETE", token: mgrToken });
+assert.equal(stDelUsed.status, 400);
+
+const stDelOk = await req(env, `/api/stores/${newStoreId}`, { method: "DELETE", token: mgrToken });
+assert.equal(stDelOk.status, 200);
+
+const shCreate = await req(env, "/api/shifts", {
+  method: "POST",
+  token: mgrToken,
+  body: { code: "CA_TEST", name: "Ca Test", start_time: "09:00", end_time: "12:00", grace_minutes: 5, standard_hours: 3 },
+});
+assert.equal(shCreate.status, 201);
+const newShiftId = (await shCreate.json()).id;
+assert.equal((await req(env, `/api/shifts/${newShiftId}`, { method: "PATCH", token: mgrToken, body: { name: "Ca Test 2" } })).status, 200);
+assert.equal((await req(env, "/api/shifts/1", { method: "DELETE", token: mgrToken })).status, 400);
+assert.equal((await req(env, `/api/shifts/${newShiftId}`, { method: "DELETE", token: mgrToken })).status, 200);
+
 console.log("Worker integration tests PASSED:", {
   payrollXlsxBytes: payrollBytes.length,
   attXlsxBytes: attBytes.length,

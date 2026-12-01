@@ -1362,6 +1362,58 @@ export default {
         }
       }
 
+      const storeMatch = path.match(/^\/api\/stores\/(\d+)$/);
+      if (method === "PATCH" && storeMatch) {
+        const errResp = requireManager(user);
+        if (errResp) return errResp;
+        const storeId = Number(storeMatch[1]);
+        const body = await readJsonBody(request);
+        if (!body) return errorResponse("Dữ liệu không hợp lệ", 400);
+
+        const store = await db.prepare("SELECT * FROM stores WHERE id = ?").bind(storeId).first();
+        if (!store) return errorResponse("Không tìm thấy cửa hàng", 404);
+
+        const fields = [];
+        const values = [];
+        if (body.code !== undefined && body.code !== null) {
+          const newCode = String(body.code).trim().toUpperCase();
+          const dup = await db.prepare("SELECT id FROM stores WHERE UPPER(code) = UPPER(?) AND id != ?").bind(newCode, storeId).first();
+          if (dup) return errorResponse("Mã cửa hàng đã tồn tại", 400);
+          fields.push("code = ?");
+          values.push(newCode);
+        }
+        for (const col of ["name", "address", "lat", "lng", "radius_m"]) {
+          if (body[col] !== undefined && body[col] !== null) {
+            fields.push(`${col} = ?`);
+            values.push(typeof body[col] === "string" ? body[col].trim() : Number(body[col]));
+          }
+        }
+        if (fields.length === 0) return jsonResponse({ message: "Không có thay đổi" });
+
+        values.push(storeId);
+        await db.prepare(`UPDATE stores SET ${fields.join(", ")} WHERE id = ?`).bind(...values).run();
+        return jsonResponse({ message: "Đã cập nhật cửa hàng" });
+      }
+
+      if (method === "DELETE" && storeMatch) {
+        const errResp = requireManager(user);
+        if (errResp) return errResp;
+        const storeId = Number(storeMatch[1]);
+        const store = await db.prepare("SELECT id FROM stores WHERE id = ?").bind(storeId).first();
+        if (!store) return errorResponse("Không tìm thấy cửa hàng", 404);
+
+        const empCnt = await db.prepare("SELECT COUNT(*) AS cnt FROM employees WHERE store_id = ?").bind(storeId).first();
+        const logCnt = await db.prepare("SELECT COUNT(*) AS cnt FROM attendance_logs WHERE store_id = ?").bind(storeId).first();
+        if (Number(empCnt?.cnt || 0) > 0 || Number(logCnt?.cnt || 0) > 0) {
+          return errorResponse(
+            "Không thể xóa cửa hàng đang có nhân viên hoặc dữ liệu chấm công. Hãy chuyển nhân viên sang cửa hàng khác trước.",
+            400
+          );
+        }
+        await db.prepare("DELETE FROM stores WHERE id = ?").bind(storeId).run();
+        return jsonResponse({ message: "Đã xóa cửa hàng" });
+      }
+
       if (method === "GET" && path === "/api/shifts") {
         const shifts = (await db.prepare("SELECT * FROM shifts ORDER BY start_time").all()).results || [];
         return jsonResponse({ shifts });
@@ -1390,6 +1442,59 @@ export default {
         } catch (err) {
           return errorResponse(`Không thể tạo ca làm việc: ${err.message}`, 400);
         }
+      }
+
+      const shiftMatch = path.match(/^\/api\/shifts\/(\d+)$/);
+      if (method === "PATCH" && shiftMatch) {
+        const errResp = requireManager(user);
+        if (errResp) return errResp;
+        const shiftId = Number(shiftMatch[1]);
+        const body = await readJsonBody(request);
+        if (!body) return errorResponse("Dữ liệu không hợp lệ", 400);
+
+        const shift = await db.prepare("SELECT * FROM shifts WHERE id = ?").bind(shiftId).first();
+        if (!shift) return errorResponse("Không tìm thấy ca làm việc", 404);
+
+        const fields = [];
+        const values = [];
+        if (body.code !== undefined && body.code !== null) {
+          const newCode = String(body.code).trim().toUpperCase();
+          const dup = await db.prepare("SELECT id FROM shifts WHERE UPPER(code) = UPPER(?) AND id != ?").bind(newCode, shiftId).first();
+          if (dup) return errorResponse("Mã ca làm việc đã tồn tại", 400);
+          fields.push("code = ?");
+          values.push(newCode);
+        }
+        for (const col of ["name", "start_time", "end_time", "grace_minutes", "standard_hours"]) {
+          if (body[col] !== undefined && body[col] !== null) {
+            fields.push(`${col} = ?`);
+            values.push(typeof body[col] === "string" ? body[col].trim() : Number(body[col]));
+          }
+        }
+        if (fields.length === 0) return jsonResponse({ message: "Không có thay đổi" });
+
+        values.push(shiftId);
+        await db.prepare(`UPDATE shifts SET ${fields.join(", ")} WHERE id = ?`).bind(...values).run();
+        return jsonResponse({ message: "Đã cập nhật ca làm việc" });
+      }
+
+      if (method === "DELETE" && shiftMatch) {
+        const errResp = requireManager(user);
+        if (errResp) return errResp;
+        const shiftId = Number(shiftMatch[1]);
+        const shift = await db.prepare("SELECT id FROM shifts WHERE id = ?").bind(shiftId).first();
+        if (!shift) return errorResponse("Không tìm thấy ca làm việc", 404);
+
+        const empCnt = await db.prepare("SELECT COUNT(*) AS cnt FROM employees WHERE default_shift_id = ?").bind(shiftId).first();
+        const logCnt = await db.prepare("SELECT COUNT(*) AS cnt FROM attendance_logs WHERE shift_id = ?").bind(shiftId).first();
+        const lrCnt = await db.prepare("SELECT COUNT(*) AS cnt FROM leave_requests WHERE shift_id = ?").bind(shiftId).first();
+        if (Number(empCnt?.cnt || 0) > 0 || Number(logCnt?.cnt || 0) > 0 || Number(lrCnt?.cnt || 0) > 0) {
+          return errorResponse(
+            "Không thể xóa ca làm việc đang được gán cho nhân viên, chấm công hoặc đơn từ.",
+            400
+          );
+        }
+        await db.prepare("DELETE FROM shifts WHERE id = ?").bind(shiftId).run();
+        return jsonResponse({ message: "Đã xóa ca làm việc" });
       }
 
       if (method === "GET" && path === "/api/leave-requests") {

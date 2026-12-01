@@ -1007,6 +1007,10 @@ async function loadAdminTab() {
             <div class="muted">${escapeHtml(s.address)}</div>
             <div class="muted">GPS: ${s.lat}, ${s.lng} • Bán kính: ${s.radius_m}m</div>
           </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline btn-sm" onclick="openEditStoreModal(${s.id})">Sửa</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteStore(${s.id})">Xóa</button>
+          </div>
         </div>
       `)
       .join("");
@@ -1017,6 +1021,10 @@ async function loadAdminTab() {
           <div>
             <strong>${escapeHtml(sh.name)} (${escapeHtml(sh.code)})</strong>
             <div class="muted">Giờ ca: ${sh.start_time} - ${sh.end_time} • Chuẩn: ${sh.standard_hours}h • Cho phép trễ: ${sh.grace_minutes} phút</div>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline btn-sm" onclick="openEditShiftModal(${sh.id})">Sửa</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteShift(${sh.id})">Xóa</button>
           </div>
         </div>
       `)
@@ -1195,30 +1203,31 @@ window.openEditEmployee = function (empId) {
   });
 };
 
-function openAddStoreModal() {
+function openStoreModal(store = null) {
+  const isEdit = Boolean(store);
   openModal(
-    "Thêm cửa hàng / Điểm bán",
+    isEdit ? `Sửa cửa hàng — ${store.code}` : "Thêm cửa hàng / Điểm bán",
     `
-      <form id="add-store-form" class="stack-md">
+      <form id="store-form" class="stack-md">
         <div class="grid-2">
-          <div class="form-group"><label>Mã cửa hàng</label><input id="as-code" placeholder="CH03" required /></div>
-          <div class="form-group"><label>Tên cửa hàng</label><input id="as-name" required /></div>
+          <div class="form-group"><label>Mã cửa hàng</label><input id="as-code" placeholder="CH03" value="${escapeHtml(store?.code || "")}" required /></div>
+          <div class="form-group"><label>Tên cửa hàng</label><input id="as-name" value="${escapeHtml(store?.name || "")}" required /></div>
         </div>
-        <div class="form-group"><label>Địa chỉ</label><input id="as-addr" required /></div>
+        <div class="form-group"><label>Địa chỉ</label><input id="as-addr" value="${escapeHtml(store?.address || "")}" required /></div>
         <div class="grid-2">
-          <div class="form-group"><label>Vĩ độ (Lat)</label><input id="as-lat" type="number" step="any" value="10.7769" required /></div>
-          <div class="form-group"><label>Kinh độ (Lng)</label><input id="as-lng" type="number" step="any" value="106.7009" required /></div>
+          <div class="form-group"><label>Vĩ độ (Lat)</label><input id="as-lat" type="number" step="any" value="${store ? store.lat : 10.7769}" required /></div>
+          <div class="form-group"><label>Kinh độ (Lng)</label><input id="as-lng" type="number" step="any" value="${store ? store.lng : 106.7009}" required /></div>
         </div>
-        <div class="form-group"><label>Bán kính cho phép (mét)</label><input id="as-rad" type="number" value="300" required /></div>
-        <button type="submit" class="btn btn-primary">Lưu cửa hàng</button>
+        <div class="form-group"><label>Bán kính cho phép (mét)</label><input id="as-rad" type="number" min="50" max="5000" step="1" value="${store ? store.radius_m : 300}" required /></div>
+        <button type="submit" class="btn btn-primary">${isEdit ? "Cập nhật cửa hàng" : "Lưu cửa hàng"}</button>
       </form>
     `
   );
-  $("add-store-form").addEventListener("submit", async (e) => {
+  $("store-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await api("/api/stores", {
-        method: "POST",
+      await api(isEdit ? `/api/stores/${store.id}` : "/api/stores", {
+        method: isEdit ? "PATCH" : "POST",
         body: JSON.stringify({
           code: $("as-code").value.trim(),
           name: $("as-name").value.trim(),
@@ -1229,41 +1238,82 @@ function openAddStoreModal() {
         }),
       });
       closeModal();
-      showToast("Đã thêm cửa hàng mới", "success");
+      showToast(isEdit ? "Đã cập nhật cửa hàng" : "Đã thêm cửa hàng mới", "success");
       await loadAdminTab();
       populateSelectors();
+      const myStore = state.stores.find((s) => s.id === state.user.store_id);
+      if (myStore) $("header-store-info").textContent = myStore.name;
     } catch (err) {
       showToast(err.message, "error");
     }
   });
 }
 
-function openAddShiftModal() {
+function openAddStoreModal() {
+  openStoreModal(null);
+}
+
+window.openEditStoreModal = function (storeId) {
+  const store = state.stores.find((s) => s.id === storeId);
+  if (store) openStoreModal(store);
+};
+
+window.confirmDeleteStore = function (storeId) {
+  const store = state.stores.find((s) => s.id === storeId);
+  if (!store) return;
   openModal(
-    "Thêm ca làm việc",
+    "Xác nhận xóa cửa hàng",
     `
-      <form id="add-shift-form" class="stack-md">
+      <div class="stack-md">
+        <p>Bạn có chắc muốn xóa cửa hàng <strong>${escapeHtml(store.code)} — ${escapeHtml(store.name)}</strong>?</p>
+        <p class="muted">Lưu ý: Không thể xóa nếu cửa hàng đang có nhân viên hoặc dữ liệu chấm công.</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-danger" id="btn-confirm-del-store">Xóa cửa hàng</button>
+          <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        </div>
+      </div>
+    `
+  );
+  $("btn-confirm-del-store").addEventListener("click", async () => {
+    try {
+      await api(`/api/stores/${storeId}`, { method: "DELETE" });
+      closeModal();
+      showToast("Đã xóa cửa hàng", "success");
+      await loadAdminTab();
+      populateSelectors();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+};
+
+function openShiftModal(shift = null) {
+  const isEdit = Boolean(shift);
+  openModal(
+    isEdit ? `Sửa ca làm việc — ${shift.code}` : "Thêm ca làm việc",
+    `
+      <form id="shift-form" class="stack-md">
         <div class="grid-2">
-          <div class="form-group"><label>Mã ca</label><input id="ash-code" placeholder="CA_DEM" required /></div>
-          <div class="form-group"><label>Tên ca</label><input id="ash-name" placeholder="Ca Tăng Cường" required /></div>
+          <div class="form-group"><label>Mã ca</label><input id="ash-code" placeholder="CA_DEM" value="${escapeHtml(shift?.code || "")}" required /></div>
+          <div class="form-group"><label>Tên ca</label><input id="ash-name" placeholder="Ca Tăng Cường" value="${escapeHtml(shift?.name || "")}" required /></div>
         </div>
         <div class="grid-2">
-          <div class="form-group"><label>Giờ bắt đầu</label><input id="ash-start" type="time" value="09:00" required /></div>
-          <div class="form-group"><label>Giờ kết thúc</label><input id="ash-end" type="time" value="13:00" required /></div>
+          <div class="form-group"><label>Giờ bắt đầu</label><input id="ash-start" type="time" value="${escapeHtml(shift?.start_time || "09:00")}" required /></div>
+          <div class="form-group"><label>Giờ kết thúc</label><input id="ash-end" type="time" value="${escapeHtml(shift?.end_time || "13:00")}" required /></div>
         </div>
         <div class="grid-2">
-          <div class="form-group"><label>Cho phép đi trễ (phút)</label><input id="ash-grace" type="number" value="10" required /></div>
-          <div class="form-group"><label>Số giờ chuẩn</label><input id="ash-hours" type="number" min="0.5" max="24" step="any" value="4.0" required /></div>
+          <div class="form-group"><label>Cho phép đi trễ (phút)</label><input id="ash-grace" type="number" min="0" max="120" step="1" value="${shift ? shift.grace_minutes : 10}" required /></div>
+          <div class="form-group"><label>Số giờ chuẩn</label><input id="ash-hours" type="number" min="0.5" max="24" step="any" value="${shift ? shift.standard_hours : 4.0}" required /></div>
         </div>
-        <button type="submit" class="btn btn-primary">Lưu ca làm việc</button>
+        <button type="submit" class="btn btn-primary">${isEdit ? "Cập nhật ca làm việc" : "Lưu ca làm việc"}</button>
       </form>
     `
   );
-  $("add-shift-form").addEventListener("submit", async (e) => {
+  $("shift-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      await api("/api/shifts", {
-        method: "POST",
+      await api(isEdit ? `/api/shifts/${shift.id}` : "/api/shifts", {
+        method: isEdit ? "PATCH" : "POST",
         body: JSON.stringify({
           code: $("ash-code").value.trim(),
           name: $("ash-name").value.trim(),
@@ -1274,7 +1324,7 @@ function openAddShiftModal() {
         }),
       });
       closeModal();
-      showToast("Đã thêm ca làm việc", "success");
+      showToast(isEdit ? "Đã cập nhật ca làm việc" : "Đã thêm ca làm việc", "success");
       await loadAdminTab();
       populateSelectors();
     } catch (err) {
@@ -1282,6 +1332,44 @@ function openAddShiftModal() {
     }
   });
 }
+
+function openAddShiftModal() {
+  openShiftModal(null);
+}
+
+window.openEditShiftModal = function (shiftId) {
+  const shift = state.shifts.find((sh) => sh.id === shiftId);
+  if (shift) openShiftModal(shift);
+};
+
+window.confirmDeleteShift = function (shiftId) {
+  const shift = state.shifts.find((sh) => sh.id === shiftId);
+  if (!shift) return;
+  openModal(
+    "Xác nhận xóa ca làm việc",
+    `
+      <div class="stack-md">
+        <p>Bạn có chắc muốn xóa ca <strong>${escapeHtml(shift.name)} (${escapeHtml(shift.code)})</strong>?</p>
+        <p class="muted">Lưu ý: Không thể xóa nếu ca đang được gán cho nhân viên, chấm công hoặc đơn từ.</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-danger" id="btn-confirm-del-shift">Xóa ca làm việc</button>
+          <button type="button" class="btn btn-outline" onclick="closeModal()">Hủy</button>
+        </div>
+      </div>
+    `
+  );
+  $("btn-confirm-del-shift").addEventListener("click", async () => {
+    try {
+      await api(`/api/shifts/${shiftId}`, { method: "DELETE" });
+      closeModal();
+      showToast("Đã xóa ca làm việc", "success");
+      await loadAdminTab();
+      populateSelectors();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+};
 
 // -------------------- Init & Event Binding --------------------
 

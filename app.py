@@ -179,6 +179,15 @@ class StorePayload(BaseModel):
     radius_m: int = Field(default=250, ge=50, le=5000)
 
 
+class StoreUpdatePayload(BaseModel):
+    code: Optional[str] = Field(default=None, min_length=2, max_length=20)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    address: Optional[str] = Field(default=None, min_length=2, max_length=255)
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    radius_m: Optional[int] = Field(default=None, ge=50, le=5000)
+
+
 class ShiftPayload(BaseModel):
     code: str = Field(..., min_length=2, max_length=20)
     name: str = Field(..., min_length=2, max_length=100)
@@ -186,6 +195,15 @@ class ShiftPayload(BaseModel):
     end_time: str = Field(..., pattern=r"^\d{2}:\d{2}$")
     grace_minutes: int = Field(default=10, ge=0, le=120)
     standard_hours: float = Field(default=4.0, gt=0, le=24)
+
+
+class ShiftUpdatePayload(BaseModel):
+    code: Optional[str] = Field(default=None, min_length=2, max_length=20)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    start_time: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    end_time: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
+    grace_minutes: Optional[int] = Field(default=None, ge=0, le=120)
+    standard_hours: Optional[float] = Field(default=None, gt=0, le=24)
 
 
 class LeaveRequestPayload(BaseModel):
@@ -1257,6 +1275,63 @@ def create_store(payload: StorePayload, _manager: Dict[str, Any] = Depends(requi
         conn.close()
 
 
+@app.patch("/api/stores/{store_id}")
+def update_store(store_id: int, payload: StoreUpdatePayload, _manager: Dict[str, Any] = Depends(require_manager)):
+    conn = db.get_connection()
+    try:
+        store = conn.execute("SELECT * FROM stores WHERE id = ?", (store_id,)).fetchone()
+        if not store:
+            raise HTTPException(status_code=404, detail="Không tìm thấy cửa hàng")
+
+        fields = []
+        values: List[Any] = []
+        if payload.code is not None:
+            new_code = payload.code.strip().upper()
+            dup = conn.execute("SELECT id FROM stores WHERE UPPER(code) = UPPER(?) AND id != ?", (new_code, store_id)).fetchone()
+            if dup:
+                raise HTTPException(status_code=400, detail="Mã cửa hàng đã tồn tại")
+            fields.append("code = ?")
+            values.append(new_code)
+        for col in ["name", "address", "lat", "lng", "radius_m"]:
+            val = getattr(payload, col)
+            if val is not None:
+                fields.append(f"{col} = ?")
+                values.append(val.strip() if isinstance(val, str) else val)
+
+        if not fields:
+            return {"message": "Không có thay đổi"}
+
+        values.append(store_id)
+        conn.execute(f"UPDATE stores SET {', '.join(fields)} WHERE id = ?", values)
+        conn.commit()
+        return {"message": "Đã cập nhật cửa hàng"}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/stores/{store_id}")
+def delete_store(store_id: int, _manager: Dict[str, Any] = Depends(require_manager)):
+    conn = db.get_connection()
+    try:
+        store = conn.execute("SELECT id FROM stores WHERE id = ?", (store_id,)).fetchone()
+        if not store:
+            raise HTTPException(status_code=404, detail="Không tìm thấy cửa hàng")
+
+        emp_cnt = conn.execute("SELECT COUNT(*) FROM employees WHERE store_id = ?", (store_id,)).fetchone()[0]
+        log_cnt = conn.execute("SELECT COUNT(*) FROM attendance_logs WHERE store_id = ?", (store_id,)).fetchone()[0]
+        if emp_cnt > 0 or log_cnt > 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Không thể xóa cửa hàng đang có nhân viên hoặc dữ liệu chấm công. Hãy chuyển nhân viên sang cửa hàng khác trước.",
+            )
+
+        conn.execute("DELETE FROM stores WHERE id = ?", (store_id,))
+        conn.commit()
+        return {"message": "Đã xóa cửa hàng"}
+    finally:
+        conn.close()
+
+
 @app.get("/api/shifts")
 def list_shifts(_user: Dict[str, Any] = Depends(get_current_user)):
     conn = db.get_connection()
@@ -1278,6 +1353,64 @@ def create_shift(payload: ShiftPayload, _manager: Dict[str, Any] = Depends(requi
         return {"message": "Đã thêm ca làm việc", "id": cur.lastrowid}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Không thể tạo ca làm việc: {exc}")
+    finally:
+        conn.close()
+
+
+@app.patch("/api/shifts/{shift_id}")
+def update_shift(shift_id: int, payload: ShiftUpdatePayload, _manager: Dict[str, Any] = Depends(require_manager)):
+    conn = db.get_connection()
+    try:
+        shift = conn.execute("SELECT * FROM shifts WHERE id = ?", (shift_id,)).fetchone()
+        if not shift:
+            raise HTTPException(status_code=404, detail="Không tìm thấy ca làm việc")
+
+        fields = []
+        values: List[Any] = []
+        if payload.code is not None:
+            new_code = payload.code.strip().upper()
+            dup = conn.execute("SELECT id FROM shifts WHERE UPPER(code) = UPPER(?) AND id != ?", (new_code, shift_id)).fetchone()
+            if dup:
+                raise HTTPException(status_code=400, detail="Mã ca làm việc đã tồn tại")
+            fields.append("code = ?")
+            values.append(new_code)
+        for col in ["name", "start_time", "end_time", "grace_minutes", "standard_hours"]:
+            val = getattr(payload, col)
+            if val is not None:
+                fields.append(f"{col} = ?")
+                values.append(val.strip() if isinstance(val, str) else val)
+
+        if not fields:
+            return {"message": "Không có thay đổi"}
+
+        values.append(shift_id)
+        conn.execute(f"UPDATE shifts SET {', '.join(fields)} WHERE id = ?", values)
+        conn.commit()
+        return {"message": "Đã cập nhật ca làm việc"}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/shifts/{shift_id}")
+def delete_shift(shift_id: int, _manager: Dict[str, Any] = Depends(require_manager)):
+    conn = db.get_connection()
+    try:
+        shift = conn.execute("SELECT id FROM shifts WHERE id = ?", (shift_id,)).fetchone()
+        if not shift:
+            raise HTTPException(status_code=404, detail="Không tìm thấy ca làm việc")
+
+        emp_cnt = conn.execute("SELECT COUNT(*) FROM employees WHERE default_shift_id = ?", (shift_id,)).fetchone()[0]
+        log_cnt = conn.execute("SELECT COUNT(*) FROM attendance_logs WHERE shift_id = ?", (shift_id,)).fetchone()[0]
+        lr_cnt = conn.execute("SELECT COUNT(*) FROM leave_requests WHERE shift_id = ?", (shift_id,)).fetchone()[0]
+        if emp_cnt > 0 or log_cnt > 0 or lr_cnt > 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Không thể xóa ca làm việc đang được gán cho nhân viên, chấm công hoặc đơn từ.",
+            )
+
+        conn.execute("DELETE FROM shifts WHERE id = ?", (shift_id,))
+        conn.commit()
+        return {"message": "Đã xóa ca làm việc"}
     finally:
         conn.close()
 

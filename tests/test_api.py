@@ -306,3 +306,48 @@ def test_edge_cases_and_validation(client: TestClient):
         json={"shift_id": 1, "store_id": 1, "photo": "x" * 1_600_000},
     )
     assert big_photo.status_code == 400
+
+
+def test_store_and_shift_edit_delete(client: TestClient):
+    mgr_headers = auth_headers(client, "QL001", "9999")
+
+    # Create, edit, and delete an unused store
+    st_create = client.post(
+        "/api/stores",
+        headers=mgr_headers,
+        json={"code": "CH99", "name": "Kho Tạm", "address": "1 Lê Lợi", "lat": 10.77, "lng": 106.70, "radius_m": 200},
+    )
+    assert st_create.status_code == 201
+    st_id = st_create.json()["id"]
+
+    st_patch = client.patch(
+        f"/api/stores/{st_id}",
+        headers=mgr_headers,
+        json={"name": "Showroom Mới", "radius_m": 350},
+    )
+    assert st_patch.status_code == 200
+    stores = client.get("/api/stores", headers=mgr_headers).json()["stores"]
+    assert any(s["id"] == st_id and s["name"] == "Showroom Mới" and s["radius_m"] == 350 for s in stores)
+
+    # Referenced store cannot be deleted
+    del_used = client.delete("/api/stores/1", headers=mgr_headers)
+    assert del_used.status_code == 400
+
+    # Unused store can be deleted
+    del_ok = client.delete(f"/api/stores/{st_id}", headers=mgr_headers)
+    assert del_ok.status_code == 200
+
+    # Create, edit, and delete an unused shift
+    sh_create = client.post(
+        "/api/shifts",
+        headers=mgr_headers,
+        json={"code": "CA_TEST", "name": "Ca Phụ", "start_time": "10:00", "end_time": "14:00", "grace_minutes": 10, "standard_hours": 4.0},
+    )
+    assert sh_create.status_code == 201
+    sh_id = sh_create.json()["id"]
+
+    sh_patch = client.patch(f"/api/shifts/{sh_id}", headers=mgr_headers, json={"name": "Ca Phụ Cập Nhật"})
+    assert sh_patch.status_code == 200
+
+    assert client.delete("/api/shifts/1", headers=mgr_headers).status_code == 400
+    assert client.delete(f"/api/shifts/{sh_id}", headers=mgr_headers).status_code == 200
