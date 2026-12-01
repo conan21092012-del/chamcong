@@ -1,4 +1,4 @@
-const CACHE_NAME = "salestime-shell-v4";
+const CACHE_NAME = "salestime-shell-v5";
 const SHELL_ASSETS = [
   "/",
   "/static/css/styles.css",

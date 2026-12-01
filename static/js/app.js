@@ -846,28 +846,46 @@ window.deleteBonus = async function (bonusId) {
   }
 };
 
-async function exportPayrollCsv() {
+async function downloadXlsx(url, fallbackFilename) {
+  try {
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${state.token}` },
+    });
+    if (!res.ok) throw new Error("Không thể xuất file Excel (.xlsx)");
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = fallbackFilename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(blobUrl);
+    showToast("Đã tải xuống file Excel (.xlsx)", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function exportPayrollXlsx() {
   const month = $("payroll-month").value;
   const storeId = $("payroll-store").value;
   const params = new URLSearchParams({ month });
   if (storeId) params.set("store_id", storeId);
+  await downloadXlsx(`/api/payroll/export?${params.toString()}`, `bang-cong-luong-${month}.xlsx`);
+}
 
-  try {
-    const res = await fetch(`/api/payroll/export?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${state.token}` },
-    });
-    if (!res.ok) throw new Error("Không thể xuất file CSV");
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `bang-cong-luong-${month}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast("Đã tải xuống file Excel (CSV)", "success");
-  } catch (err) {
-    showToast(err.message, "error");
-  }
+async function exportLogsXlsx() {
+  const params = new URLSearchParams();
+  const workDate = $("logs-date").value;
+  const month = $("logs-month").value;
+  if (workDate) params.set("work_date", workDate);
+  else if (month) params.set("month", month);
+  if ($("logs-store").value) params.set("store_id", $("logs-store").value);
+  if ($("logs-employee").value) params.set("employee_id", $("logs-employee").value);
+  if ($("logs-status").value) params.set("status", $("logs-status").value);
+  const scope = workDate || month || "all";
+  await downloadXlsx(`/api/attendance/export?${params.toString()}`, `bang-cham-cong-${scope}.xlsx`);
 }
 
 // -------------------- Leave Requests --------------------
@@ -1293,10 +1311,11 @@ async function init() {
     $("logs-date").value = "";
     loadAttendanceLogs();
   });
+  $("btn-export-logs-xlsx").addEventListener("click", exportLogsXlsx);
 
   $("btn-load-payroll").addEventListener("click", loadPayroll);
   $("btn-open-add-bonus").addEventListener("click", openAddBonusModal);
-  $("btn-export-csv").addEventListener("click", exportPayrollCsv);
+  $("btn-export-xlsx").addEventListener("click", exportPayrollXlsx);
 
   $("leave-form").addEventListener("submit", submitLeaveRequest);
   $("btn-refresh-leaves").addEventListener("click", loadLeaves);

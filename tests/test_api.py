@@ -146,15 +146,32 @@ def test_manager_payroll_export_and_leave_approval(client: TestClient):
     )
     assert rev.status_code == 200
 
-    # Payroll & CSV export
+    # Payroll & Excel (.xlsx) export
+    import io
+    from openpyxl import load_workbook
+
     pay = client.get("/api/payroll", headers=mgr_headers)
     assert pay.status_code == 200
     assert len(pay.json()["rows"]) >= 4
 
-    csv_res = client.get("/api/payroll/export", headers=mgr_headers)
-    assert csv_res.status_code == 200
-    assert "text/csv" in csv_res.headers["content-type"]
-    assert "NV001" in csv_res.text
+    xlsx_res = client.get("/api/payroll/export", headers=mgr_headers)
+    assert xlsx_res.status_code == 200
+    assert "spreadsheetml.sheet" in xlsx_res.headers["content-type"]
+    assert xlsx_res.headers["content-disposition"].endswith('.xlsx"')
+    wb = load_workbook(io.BytesIO(xlsx_res.content))
+    assert "Bang luong & Hoa hong" in wb.sheetnames
+    assert "Chi tiet cham cong" in wb.sheetnames
+    ws = wb["Bang luong & Hoa hong"]
+    codes = [ws.cell(row=r, column=1).value for r in range(2, ws.max_row + 1)]
+    assert "NV001" in codes
+
+    # Attendance logs Excel (.xlsx) export (for both manager and staff)
+    att_xlsx = client.get("/api/attendance/export", headers=staff_headers)
+    assert att_xlsx.status_code == 200
+    assert "spreadsheetml.sheet" in att_xlsx.headers["content-type"]
+    assert att_xlsx.headers["content-disposition"].endswith('.xlsx"')
+    att_wb = load_workbook(io.BytesIO(att_xlsx.content))
+    assert "Bang cham cong" in att_wb.sheetnames
 
     # Manager creates new employee with allowance and a new manager account
     emp_res = client.post(

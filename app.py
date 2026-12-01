@@ -1,5 +1,4 @@
 import base64
-import csv
 import hashlib
 import hmac
 import io
@@ -11,11 +10,14 @@ import sqlite3
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 from pydantic import BaseModel, Field
 
 import db
@@ -655,6 +657,189 @@ def check_out(payload: CheckOutPayload, user: Dict[str, Any] = Depends(get_curre
         conn.close()
 
 
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+STATUS_LABELS_VI = {
+    "present": "Đúng giờ",
+    "late": "Đi muộn",
+    "early_leave": "Về sớm",
+    "late_and_early": "Muộn & Về sớm",
+    "on_leave": "Nghỉ phép",
+    "absent": "Vắng",
+}
+
+
+def build_xlsx_response(sheets: List[Dict[str, Any]], filename: str) -> Response:
+    """Build a styled .xlsx Excel workbook from sheet specs and return as HTTP Response."""
+    wb = Workbook()
+    header_fill = PatternFill(start_color="0F766E", end_color="0F766E", fill_type="solid")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    total_fill = PatternFill(start_color="ECFDF5", end_color="ECFDF5", fill_type="solid")
+    total_font = Font(name="Calibri", size=11, bold=True, color="0F172A")
+    body_font = Font(name="Calibri", size=11, color="0F172A")
+    thin_side = Side(style="thin", color="CBD5E1")
+    border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+
+    for idx, spec in enumerate(sheets):
+        ws = wb.active if idx == 0 else wb.create_sheet(title=spec["title"][:31])
+        ws.title = spec["title"][:31]
+        headers: Sequence[str] = spec["headers"]
+        rows: Sequence[Sequence[Any]] = spec["rows"]
+        money_cols = set(spec.get("money_cols", []))
+        hours_cols = set(spec.get("hours_cols", []))
+        has_total_row = bool(spec.get("has_total_row", False))
+
+        ws.append(list(headers))
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.border = border
+        ws.row_dimensions[1].height = 26
+        ws.freeze_panes = "A2"
+
+        for r_idx, row_vals in enumerate(rows, start=2):
+            ws.append(list(row_vals))
+            is_total = has_total_row and r_idx == len(rows) + 1
+            for col_idx in range(1, len(headers) + 1):
+                cell = ws.cell(row=r_idx, column=col_idx)
+                cell.font = total_font if is_total else body_font
+                if is_total:
+                    cell.fill = total_fill
+                cell.border = border
+                if col_idx in money_cols:
+                    cell.number_format = "#,##0"
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+                elif col_idx in hours_cols:
+                    cell.number_format = "0.00"
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+                else:
+                    cell.alignment = Alignment(vertical="center")
+
+        for col_idx, header_text in enumerate(headers, start=1):
+            max_len = len(str(header_text))
+            for r_idx in range(2, len(rows) + 2):
+                val = ws.cell(row=r_idx, column=col_idx).value
+                if val is not None:
+                    val_len = len(f"{val:,.0f}" if col_idx in money_cols and isinstance(val, (int, float)) else str(val))
+                    if val_len > max_len:
+                        max_len = val_len
+            ws.column_dimensions[get_column_letter(col_idx)].width = min(42, max(12, max_len + 4))
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return Response(
+        content=buf.getvalue(),
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def query_attendance_logs(
+    conn,
+    user: Dict[str, Any],
+    work_date: Optional[str] = None,
+    month: Optional[str] = None,
+    employee_id: Optional[int] = None,
+    store_id: Optional[int] = None,
+    status_filter: Optional[str] = None,
+    limit: int = 200,
+    include_photos: bool = True,
+) -> List[Dict[str, Any]]:
+    photo_cols = (
+        """
+                   CASE WHEN length(a.check_in_photo) > 0 THEN 1 ELSE 0 END AS has_in_photo,
+                   a.check_in_photo,
+                   CASE WHEN length(a.check_out_photo) > 0 THEN 1 ELSE 0 END AS has_out_photo,
+                   a.check_out_photo,
+        """
+        if include_photos
+        else ""
+    )
+    sql = f"""
+        SELECT a.id, a.employee_id, e.emp_code, e.full_name, e.role,
+               a.work_date, a.shift_id, sh.name AS shift_name, sh.start_time, sh.end_time,
+               a.store_id, st.name AS store_name, st.radius_m,
+               a.check_in_time, a.check_in_distance_m, a.check_in_note,
+               a.check_out_time, a.check_out_distance_m, a.check_out_note,
+               {photo_cols}
+               a.status, a.late_minutes, a.early_leave_minutes,
+               a.work_hours, a.overtime_hours, a.daily_sales, a.orders_count,
+               a.approved, a.updated_at
+        FROM attendance_logs a
+        JOIN employees e ON e.id = a.employee_id
+        JOIN shifts sh ON sh.id = a.shift_id
+        JOIN stores st ON st.id = a.store_id
+        WHERE 1=1
+    """
+    params: List[Any] = []
+    if user["role"] != "manager":
+        sql += " AND a.employee_id = ?"
+        params.append(user["id"])
+    elif employee_id:
+        sql += " AND a.employee_id = ?"
+        params.append(employee_id)
+
+    if work_date:
+        sql += " AND a.work_date = ?"
+        params.append(work_date)
+    elif month:
+        sql += " AND substr(a.work_date, 1, 7) = ?"
+        params.append(month)
+
+    if store_id:
+        sql += " AND a.store_id = ?"
+        params.append(store_id)
+    if status_filter:
+        sql += " AND a.status = ?"
+        params.append(status_filter)
+
+    sql += " ORDER BY a.work_date DESC, a.check_in_time DESC LIMIT ?"
+    params.append(limit)
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def attendance_rows_for_xlsx(logs: List[Dict[str, Any]]) -> List[List[Any]]:
+    def fmt_time_part(iso_val: Optional[str]) -> str:
+        if not iso_val:
+            return ""
+        return iso_val[11:19] if len(iso_val) >= 19 else iso_val
+
+    out: List[List[Any]] = []
+    for l in logs:
+        out.append([
+            l["work_date"],
+            l["emp_code"],
+            l["full_name"],
+            l["store_name"],
+            f"{l['shift_name']} ({l['start_time']}-{l['end_time']})",
+            fmt_time_part(l["check_in_time"]),
+            l["check_in_distance_m"] if l["check_in_distance_m"] is not None else "",
+            fmt_time_part(l["check_out_time"]),
+            l["late_minutes"],
+            l["early_leave_minutes"],
+            float(l["work_hours"] or 0),
+            float(l["overtime_hours"] or 0),
+            int(l["daily_sales"] or 0),
+            int(l["orders_count"] or 0),
+            STATUS_LABELS_VI.get(l["status"], l["status"]),
+            "Đã duyệt" if l["approved"] else "Không duyệt",
+            l["check_in_note"] or "",
+            l["check_out_note"] or "",
+        ])
+    return out
+
+
+ATTENDANCE_XLSX_HEADERS = [
+    "Ngày", "Mã NV", "Họ và tên", "Cửa hàng", "Ca làm việc",
+    "Giờ Check-in", "Khoảng cách GPS (m)", "Giờ Check-out",
+    "Đi muộn (phút)", "Về sớm (phút)", "Giờ công", "Tăng ca (giờ)",
+    "Doanh số (VNĐ)", "Số đơn hàng", "Trạng thái", "Duyệt công",
+    "Ghi chú vào ca", "Ghi chú tan ca",
+]
+
+
 @app.get("/api/attendance/logs")
 def list_attendance_logs(
     work_date: Optional[str] = Query(default=None),
@@ -667,51 +852,57 @@ def list_attendance_logs(
 ):
     conn = db.get_connection()
     try:
-        sql = """
-            SELECT a.id, a.employee_id, e.emp_code, e.full_name, e.role,
-                   a.work_date, a.shift_id, sh.name AS shift_name, sh.start_time, sh.end_time,
-                   a.store_id, st.name AS store_name, st.radius_m,
-                   a.check_in_time, a.check_in_distance_m, a.check_in_note,
-                   CASE WHEN length(a.check_in_photo) > 0 THEN 1 ELSE 0 END AS has_in_photo,
-                   a.check_in_photo,
-                   a.check_out_time, a.check_out_distance_m, a.check_out_note,
-                   CASE WHEN length(a.check_out_photo) > 0 THEN 1 ELSE 0 END AS has_out_photo,
-                   a.check_out_photo,
-                   a.status, a.late_minutes, a.early_leave_minutes,
-                   a.work_hours, a.overtime_hours, a.daily_sales, a.orders_count,
-                   a.approved, a.updated_at
-            FROM attendance_logs a
-            JOIN employees e ON e.id = a.employee_id
-            JOIN shifts sh ON sh.id = a.shift_id
-            JOIN stores st ON st.id = a.store_id
-            WHERE 1=1
-        """
-        params: List[Any] = []
-        if user["role"] != "manager":
-            sql += " AND a.employee_id = ?"
-            params.append(user["id"])
-        elif employee_id:
-            sql += " AND a.employee_id = ?"
-            params.append(employee_id)
-
-        if work_date:
-            sql += " AND a.work_date = ?"
-            params.append(work_date)
-        elif month:
-            sql += " AND substr(a.work_date, 1, 7) = ?"
-            params.append(month)
-
-        if store_id:
-            sql += " AND a.store_id = ?"
-            params.append(store_id)
-        if status_filter:
-            sql += " AND a.status = ?"
-            params.append(status_filter)
-
-        sql += " ORDER BY a.work_date DESC, a.check_in_time DESC LIMIT ?"
-        params.append(limit)
-        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
+        rows = query_attendance_logs(
+            conn,
+            user=user,
+            work_date=work_date,
+            month=month,
+            employee_id=employee_id,
+            store_id=store_id,
+            status_filter=status_filter,
+            limit=limit,
+            include_photos=True,
+        )
         return {"logs": rows}
+    finally:
+        conn.close()
+
+
+@app.get("/api/attendance/export")
+def export_attendance_xlsx(
+    work_date: Optional[str] = Query(default=None),
+    month: Optional[str] = Query(default=None),
+    employee_id: Optional[int] = Query(default=None),
+    store_id: Optional[int] = Query(default=None),
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    user: Dict[str, Any] = Depends(get_current_user),
+):
+    conn = db.get_connection()
+    try:
+        logs = query_attendance_logs(
+            conn,
+            user=user,
+            work_date=work_date,
+            month=month,
+            employee_id=employee_id,
+            store_id=store_id,
+            status_filter=status_filter,
+            limit=5000,
+            include_photos=False,
+        )
+        scope = work_date or month or date.today().isoformat()[:7]
+        return build_xlsx_response(
+            sheets=[
+                {
+                    "title": "Bang cham cong",
+                    "headers": ATTENDANCE_XLSX_HEADERS,
+                    "rows": attendance_rows_for_xlsx(logs),
+                    "money_cols": [13],
+                    "hours_cols": [11, 12],
+                }
+            ],
+            filename=f"bang-cham-cong-{scope}.xlsx",
+        )
     finally:
         conn.close()
 
@@ -859,37 +1050,80 @@ def get_payroll(
 
 
 @app.get("/api/payroll/export")
-def export_payroll_csv(
+def export_payroll_xlsx(
     month: Optional[str] = Query(default=None),
     store_id: Optional[int] = Query(default=None),
-    _manager: Dict[str, Any] = Depends(require_manager),
+    manager: Dict[str, Any] = Depends(require_manager),
 ):
     target_month = month or date.today().isoformat()[:7]
     conn = db.get_connection()
     try:
         rows = build_payroll_rows(conn, target_month, store_id=store_id)
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow([
+        payroll_headers = [
             "Mã NV", "Họ và tên", "Cửa hàng", "Số ngày công", "Số ca",
             "Tổng giờ làm", "Giờ tăng ca", "Số lần đi muộn", "Tổng phút muộn",
             "Doanh số (VNĐ)", "Số đơn hàng", "Lương theo giờ (VNĐ)",
             "Tiền tăng ca (VNĐ)", "Hoa hồng doanh số (VNĐ)", "Phụ cấp (VNĐ)",
             "Thưởng tháng (VNĐ)", "Khấu trừ đi muộn (VNĐ)", "Thực lĩnh (VNĐ)",
-        ])
-        for r in rows:
-            writer.writerow([
+        ]
+        payroll_rows = [
+            [
                 r["emp_code"], r["full_name"], r["store_name"] or "",
                 r["total_days"], r["total_shifts"], r["total_hours"], r["overtime_hours"],
                 r["late_count"], r["total_late_minutes"], r["total_sales"], r["total_orders"],
                 r["base_pay"], r["overtime_pay"], r["commission_pay"], r["allowance"],
                 r["bonus_total"], r["late_penalty"], r["net_salary"],
+            ]
+            for r in rows
+        ]
+        if payroll_rows:
+            payroll_rows.append([
+                "TỔNG", "", "",
+                sum(r["total_days"] for r in rows),
+                sum(r["total_shifts"] for r in rows),
+                round(sum(r["total_hours"] for r in rows), 2),
+                round(sum(r["overtime_hours"] for r in rows), 2),
+                sum(r["late_count"] for r in rows),
+                sum(r["total_late_minutes"] for r in rows),
+                sum(r["total_sales"] for r in rows),
+                sum(r["total_orders"] for r in rows),
+                sum(r["base_pay"] for r in rows),
+                sum(r["overtime_pay"] for r in rows),
+                sum(r["commission_pay"] for r in rows),
+                sum(r["allowance"] for r in rows),
+                sum(r["bonus_total"] for r in rows),
+                sum(r["late_penalty"] for r in rows),
+                sum(r["net_salary"] for r in rows),
             ])
-        csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
-        return Response(
-            content=csv_bytes,
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="bang-cong-luong-{target_month}.csv"'},
+
+        month_logs = query_attendance_logs(
+            conn,
+            user=manager,
+            month=target_month,
+            store_id=store_id,
+            limit=5000,
+            include_photos=False,
+        )
+
+        return build_xlsx_response(
+            sheets=[
+                {
+                    "title": "Bang luong & Hoa hong",
+                    "headers": payroll_headers,
+                    "rows": payroll_rows,
+                    "money_cols": [10, 12, 13, 14, 15, 16, 17, 18],
+                    "hours_cols": [6, 7],
+                    "has_total_row": bool(rows),
+                },
+                {
+                    "title": "Chi tiet cham cong",
+                    "headers": ATTENDANCE_XLSX_HEADERS,
+                    "rows": attendance_rows_for_xlsx(month_logs),
+                    "money_cols": [13],
+                    "hours_cols": [11, 12],
+                },
+            ],
+            filename=f"bang-cong-luong-{target_month}.xlsx",
         )
     finally:
         conn.close()

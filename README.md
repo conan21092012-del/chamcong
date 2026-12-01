@@ -9,8 +9,8 @@
   - Tự động tính đi muộn, về sớm, số giờ làm việc và giờ tăng ca.
   - **Đặc thù bán hàng**: Khi Check-out cuối ca, nhân viên nhập trực tiếp **Doanh số bán hàng (VNĐ)** và **Số đơn hàng chốt**.
 - **Tổng quan (Dashboard)**: Theo dõi số nhân viên đang trong ca, đi muộn, doanh số ngày và lũy kế tháng.
-- **Bảng công & Điều chỉnh**: Lọc lịch sử chấm công theo tháng, ngày, cửa hàng, nhân viên, trạng thái; Quản lý có thể xem ảnh chấm công và sửa giờ công khi cần.
-- **Bảng lương & Hoa hồng**: Tự động tính lương giờ công, tăng ca (x1.5), hoa hồng theo % doanh số, khấu trừ đi muộn và **Xuất Excel (CSV UTF-8)**.
+- **Bảng công & Điều chỉnh**: Lọc lịch sử chấm công theo tháng, ngày, cửa hàng, nhân viên, trạng thái; Quản lý có thể xem ảnh chấm công, sửa giờ công và **Xuất Excel (.xlsx)**.
+- **Bảng lương & Hoa hồng**: Tự động tính lương giờ công, tăng ca (x1.5), hoa hồng theo % doanh số, phụ cấp, thưởng tháng, khấu trừ đi muộn và **Xuất Excel (.xlsx)** nhiều sheet.
 - **Đơn từ & Phê duyệt**: Nhân viên gửi đơn xin nghỉ phép / giải trình đi muộn / bổ sung công; Quản lý duyệt hoặc từ chối.
 - **Quản lý Nhân sự, Cửa hàng & Ca làm việc**: Thêm/sửa nhân viên, phân ca, thiết lập lương cơ bản và % hoa hồng, thêm cửa hàng mới.
 
