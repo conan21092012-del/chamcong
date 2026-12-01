@@ -194,7 +194,7 @@ def test_manager_payroll_export_and_leave_approval(client: TestClient):
             "pin": "1234",
             "store_id": 1,
             "default_shift_id": 1,
-            "base_salary": 7800000,
+            "base_salary": 40000,
             "allowance": 500000,
             "commission_rate": 2.5,
         },
@@ -212,7 +212,7 @@ def test_manager_payroll_export_and_leave_approval(client: TestClient):
             "pin": "8888",
             "store_id": 1,
             "default_shift_id": 4,
-            "base_salary": 14000000,
+            "base_salary": 70000,
             "allowance": 1000000,
             "commission_rate": 1.0,
         },
@@ -220,9 +220,10 @@ def test_manager_payroll_export_and_leave_approval(client: TestClient):
     assert mgr2_res.status_code == 201
     ql2_headers = auth_headers(client, "QL002", "8888")
 
-    # Add monthly bonus for NV005 and check-in NV005 so allowance applies
+    # Add monthly bonus for NV005 and check-in NV005 + adjust to 4 hours worked
     from datetime import date
     cur_month = date.today().isoformat()[:7]
+    cur_day = date.today().isoformat()
     nv5_headers = auth_headers(client, "NV005", "1234")
     ci5 = client.post("/api/attendance/check-in", headers=nv5_headers, json={"shift_id": 1, "store_id": 1})
     assert ci5.status_code == 200
@@ -233,6 +234,12 @@ def test_manager_payroll_export_and_leave_approval(client: TestClient):
         json={"attendance_id": log5_id, "daily_sales": 2000000, "orders_count": 2},
     )
     assert co5.status_code == 200
+    adj5 = client.patch(
+        f"/api/attendance/logs/{log5_id}",
+        headers=ql2_headers,
+        json={"check_in_time": f"{cur_day}T08:00:00", "check_out_time": f"{cur_day}T12:00:00"},
+    )
+    assert adj5.status_code == 200
 
     b_res = client.post(
         "/api/bonuses",
@@ -249,9 +256,12 @@ def test_manager_payroll_export_and_leave_approval(client: TestClient):
 
     pay2 = client.get(f"/api/payroll?month={cur_month}", headers=ql2_headers).json()["rows"]
     nv5_row = next(r for r in pay2 if r["emp_code"] == "NV005")
+    assert nv5_row["total_hours"] == 4.0
+    assert nv5_row["base_pay"] == 160000
     assert nv5_row["allowance"] == 500000
     assert nv5_row["bonus_total"] == 600000
     assert nv5_row["commission_pay"] == 50000
+    assert nv5_row["net_salary"] == 1310000
 
     # Empty month has 0 allowance
     pay_empty = client.get("/api/payroll?month=2024-01", headers=ql2_headers).json()["rows"]

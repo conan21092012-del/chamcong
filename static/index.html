@@ -34,13 +34,13 @@
         </div>
         <div class="form-group">
           <label for="login-pin">Mã PIN</label>
-          <input id="login-pin" type="password" placeholder="Nhập mã PIN (mặc định 1234 / 9999)" required autocomplete="current-password" />
+          <input id="login-pin" type="password" placeholder="Nhập mã PIN" required autocomplete="current-password" />
         </div>
         <button type="submit" class="btn btn-primary btn-lg btn-block">Đăng nhập</button>
       </form>
 
       <div class="demo-box">
-        <div class="demo-title">Đăng nhập nhanh tài khoản mẫu (SQLite):</div>
+        <div class="demo-title">Đăng nhập nhanh tài khoản:</div>
         <div id="demo-accounts" class="demo-grid"></div>
       </div>
     </div>
@@ -264,7 +264,7 @@
           <div class="card-header">
             <div>
               <h2>Bảng tính công, Lương &amp; Hoa hồng bán hàng</h2>
-              <p class="muted">Lương giờ (lương cơ bản / 208h) + Tăng ca (x1.5) + Hoa hồng doanh số + Phụ cấp + Thưởng tháng - Khấu trừ đi muộn (50.000đ/lần)</p>
+              <p class="muted">Lương theo giờ × Số giờ làm thực tế (Check-in/Check-out) + Hoa hồng doanh số + Phụ cấp + Thưởng tháng - Khấu trừ đi muộn (50.000đ/lần)</p>
             </div>
             <div class="filter-bar">
               <input type="month" id="payroll-month" class="input-sm" />
@@ -285,10 +285,10 @@
                   <th>Họ tên</th>
                   <th>Cửa hàng</th>
                   <th>Ngày/Ca</th>
-                  <th>Giờ làm (OT)</th>
+                  <th>Giờ làm thực tế</th>
                   <th>Đi muộn</th>
                   <th>Doanh số (Đơn)</th>
-                  <th>Lương giờ + OT</th>
+                  <th>Lương theo giờ làm</th>
                   <th>Hoa hồng</th>
                   <th>Phụ cấp + Thưởng</th>
                   <th>Khấu trừ</th>
@@ -369,7 +369,7 @@
                   <th>Vai trò</th>
                   <th>Cửa hàng</th>
                   <th>Ca mặc định</th>
-                  <th>Lương cơ bản</th>
+                  <th>Lương theo giờ</th>
                   <th>Phụ cấp</th>
                   <th>Hoa hồng</th>
                   <th>Trạng thái</th>

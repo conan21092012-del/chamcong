@@ -81,7 +81,7 @@ def init_db() -> None:
                 pin_hash TEXT NOT NULL,
                 store_id INTEGER REFERENCES stores(id),
                 default_shift_id INTEGER REFERENCES shifts(id),
-                base_salary INTEGER NOT NULL DEFAULT 7000000,
+                base_salary INTEGER NOT NULL DEFAULT 35000,
                 allowance INTEGER NOT NULL DEFAULT 0,
                 commission_rate REAL NOT NULL DEFAULT 2.0,
                 status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -142,6 +142,11 @@ def init_db() -> None:
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
             CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(work_date);
             CREATE INDEX IF NOT EXISTS idx_attendance_emp_date ON attendance_logs(employee_id, work_date);
             CREATE INDEX IF NOT EXISTS idx_leave_status ON leave_requests(status);
@@ -152,6 +157,12 @@ def init_db() -> None:
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(employees)").fetchall()}
         if "allowance" not in cols:
             conn.execute("ALTER TABLE employees ADD COLUMN allowance INTEGER NOT NULL DEFAULT 0")
+        migrated = conn.execute("SELECT value FROM app_settings WHERE key = 'hourly_wage_migrated_v1'").fetchone()
+        if not migrated:
+            conn.execute(
+                "UPDATE employees SET base_salary = CAST(ROUND(base_salary / 208.0 / 1000.0) * 1000 AS INTEGER) WHERE base_salary >= 500000"
+            )
+            conn.execute("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('hourly_wage_migrated_v1', '1')")
         conn.commit()
         seed_initial_data(conn)
     finally:
@@ -186,11 +197,11 @@ def seed_initial_data(conn: sqlite3.Connection) -> None:
     )
 
     employees = [
-        ("QL001", "Nguyễn Minh Anh", "0901234560", "minhanh@sales.vn", "manager", hash_pin("9999"), 1, 4, 15000000, 1.0, "active", now_iso),
-        ("NV001", "Trần Bảo Ngọc", "0901234561", "baongoc@sales.vn", "staff", hash_pin("1234"), 1, 1, 7500000, 2.5, "active", now_iso),
-        ("NV002", "Lê Hoàng Nam", "0901234562", "hoangnam@sales.vn", "staff", hash_pin("1234"), 1, 2, 7000000, 2.0, "active", now_iso),
-        ("NV003", "Phạm Thùy Linh", "0901234563", "thuylinh@sales.vn", "staff", hash_pin("1234"), 1, 4, 8000000, 3.0, "active", now_iso),
-        ("NV004", "Võ Quốc Huy", "0901234564", "quochuy@sales.vn", "staff", hash_pin("1234"), 2, 3, 7200000, 2.5, "active", now_iso),
+        ("QL001", "Nguyễn Minh Anh", "0901234560", "minhanh@sales.vn", "manager", hash_pin("9999"), 1, 4, 75000, 1.0, "active", now_iso),
+        ("NV001", "Trần Bảo Ngọc", "0901234561", "baongoc@sales.vn", "staff", hash_pin("1234"), 1, 1, 35000, 2.5, "active", now_iso),
+        ("NV002", "Lê Hoàng Nam", "0901234562", "hoangnam@sales.vn", "staff", hash_pin("1234"), 1, 2, 32000, 2.0, "active", now_iso),
+        ("NV003", "Phạm Thùy Linh", "0901234563", "thuylinh@sales.vn", "staff", hash_pin("1234"), 1, 4, 38000, 3.0, "active", now_iso),
+        ("NV004", "Võ Quốc Huy", "0901234564", "quochuy@sales.vn", "staff", hash_pin("1234"), 2, 3, 34000, 2.5, "active", now_iso),
     ]
     conn.executemany(
         """

@@ -144,7 +144,7 @@ class EmployeeCreatePayload(BaseModel):
     pin: str = Field(default="1234", min_length=4, max_length=12)
     store_id: int
     default_shift_id: int
-    base_salary: int = Field(default=7000000, ge=0)
+    base_salary: int = Field(default=35000, ge=0)
     allowance: int = Field(default=0, ge=0)
     commission_rate: float = Field(default=2.0, ge=0.0, le=50.0)
 
@@ -316,10 +316,9 @@ def build_payroll_rows(conn, month: str, store_id: Optional[int] = None, employe
 
         total_hours = round(float(agg["total_hours"] or 0), 2)
         overtime_hours = round(float(agg["overtime_hours"] or 0), 2)
-        regular_hours = round(max(0.0, total_hours - overtime_hours), 2)
-        hourly_rate = emp["base_salary"] / 208.0  # 26 ngày x 8h
-        base_pay = round(regular_hours * hourly_rate)
-        overtime_pay = round(overtime_hours * hourly_rate * 1.5)
+        hourly_rate = int(emp["base_salary"] or 0)
+        base_pay = round(total_hours * hourly_rate)
+        overtime_pay = 0
         total_sales = int(agg["total_sales"] or 0)
         commission_pay = round(total_sales * (emp["commission_rate"] / 100.0))
         total_shifts = int(agg["total_shifts"] or 0)
@@ -331,7 +330,7 @@ def build_payroll_rows(conn, month: str, store_id: Optional[int] = None, employe
         bonus_total = int(bonus_row["total"] or 0)
         late_count = int(agg["late_count"] or 0)
         late_penalty = late_count * 50000
-        net_salary = max(0, base_pay + overtime_pay + commission_pay + allowance + bonus_total - late_penalty)
+        net_salary = max(0, base_pay + commission_pay + allowance + bonus_total - late_penalty)
 
         rows.append(
             {
@@ -1086,17 +1085,17 @@ def export_payroll_xlsx(
         rows = build_payroll_rows(conn, target_month, store_id=store_id)
         payroll_headers = [
             "Mã NV", "Họ và tên", "Cửa hàng", "Số ngày công", "Số ca",
-            "Tổng giờ làm", "Giờ tăng ca", "Số lần đi muộn", "Tổng phút muộn",
-            "Doanh số (VNĐ)", "Số đơn hàng", "Lương theo giờ (VNĐ)",
-            "Tiền tăng ca (VNĐ)", "Hoa hồng doanh số (VNĐ)", "Phụ cấp (VNĐ)",
+            "Giờ làm thực tế", "Lương/giờ (VNĐ)", "Số lần đi muộn", "Tổng phút muộn",
+            "Doanh số (VNĐ)", "Số đơn hàng", "Lương theo giờ làm (VNĐ)",
+            "Hoa hồng doanh số (VNĐ)", "Phụ cấp (VNĐ)",
             "Thưởng tháng (VNĐ)", "Khấu trừ đi muộn (VNĐ)", "Thực lĩnh (VNĐ)",
         ]
         payroll_rows = [
             [
                 r["emp_code"], r["full_name"], r["store_name"] or "",
-                r["total_days"], r["total_shifts"], r["total_hours"], r["overtime_hours"],
+                r["total_days"], r["total_shifts"], r["total_hours"], r["base_salary"],
                 r["late_count"], r["total_late_minutes"], r["total_sales"], r["total_orders"],
-                r["base_pay"], r["overtime_pay"], r["commission_pay"], r["allowance"],
+                r["base_pay"], r["commission_pay"], r["allowance"],
                 r["bonus_total"], r["late_penalty"], r["net_salary"],
             ]
             for r in rows
@@ -1107,13 +1106,12 @@ def export_payroll_xlsx(
                 sum(r["total_days"] for r in rows),
                 sum(r["total_shifts"] for r in rows),
                 round(sum(r["total_hours"] for r in rows), 2),
-                round(sum(r["overtime_hours"] for r in rows), 2),
+                "",
                 sum(r["late_count"] for r in rows),
                 sum(r["total_late_minutes"] for r in rows),
                 sum(r["total_sales"] for r in rows),
                 sum(r["total_orders"] for r in rows),
                 sum(r["base_pay"] for r in rows),
-                sum(r["overtime_pay"] for r in rows),
                 sum(r["commission_pay"] for r in rows),
                 sum(r["allowance"] for r in rows),
                 sum(r["bonus_total"] for r in rows),
@@ -1136,8 +1134,8 @@ def export_payroll_xlsx(
                     "title": "Bang luong & Hoa hong",
                     "headers": payroll_headers,
                     "rows": payroll_rows,
-                    "money_cols": [10, 12, 13, 14, 15, 16, 17, 18],
-                    "hours_cols": [6, 7],
+                    "money_cols": [7, 10, 12, 13, 14, 15, 16, 17],
+                    "hours_cols": [6],
                     "has_total_row": bool(rows),
                 },
                 {

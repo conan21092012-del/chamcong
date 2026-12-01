@@ -144,12 +144,11 @@ async function loadBootstrap() {
 
     container.innerHTML = data.accounts
       .map((acc) => {
-        const defaultPin = acc.role === "manager" ? "9999" : "1234";
-        const roleLabel = acc.role === "manager" ? "Quản lý" : "Bán hàng";
+        const roleLabel = acc.role === "manager" ? "Quản lý" : "Nhân viên bán hàng";
         return `
-          <button type="button" class="demo-chip" data-code="${escapeHtml(acc.emp_code)}" data-pin="${defaultPin}">
-            <strong>${escapeHtml(acc.emp_code)} — ${escapeHtml(acc.full_name)}</strong>
-            <span>${roleLabel} • PIN: ${defaultPin}</span>
+          <button type="button" class="demo-chip" data-code="${escapeHtml(acc.emp_code)}" data-name="${escapeHtml(acc.full_name)}">
+            <strong>${escapeHtml(acc.full_name)}</strong>
+            <span>${roleLabel}</span>
           </button>
         `;
       })
@@ -158,8 +157,9 @@ async function loadBootstrap() {
     container.querySelectorAll(".demo-chip").forEach((btn) => {
       btn.addEventListener("click", () => {
         $("login-code").value = btn.dataset.code;
-        $("login-pin").value = btn.dataset.pin;
-        $("login-form").requestSubmit();
+        $("login-pin").value = "";
+        $("login-pin").focus();
+        showToast(`Đã chọn ${btn.dataset.name} — nhập mã PIN để đăng nhập`);
       });
     });
   } catch (err) {
@@ -745,10 +745,10 @@ async function loadPayroll() {
             <td>${escapeHtml(r.full_name)}</td>
             <td>${escapeHtml(r.store_name || "--")}</td>
             <td>${r.total_days} ngày / ${r.total_shifts} ca</td>
-            <td>${r.total_hours}h (+${r.overtime_hours}h)</td>
+            <td>${r.total_hours}h</td>
             <td>${r.late_count} lần (${r.total_late_minutes}p)</td>
             <td>${formatMoney(r.total_sales)} (${r.total_orders})</td>
-            <td>${formatMoney(r.base_pay + r.overtime_pay)}</td>
+            <td>${formatMoney(r.base_pay)} <span class="muted">(${formatMoney(r.base_salary)}/h)</span></td>
             <td>${formatMoney(r.commission_pay)} <span class="muted">(${r.commission_rate}%)</span></td>
             <td>${formatMoney((r.allowance || 0) + (r.bonus_total || 0))} <span class="muted">(${formatMoney(r.allowance || 0)} + ${formatMoney(r.bonus_total || 0)})</span></td>
             <td>-${formatMoney(r.late_penalty)}</td>
@@ -988,7 +988,7 @@ async function loadAdminTab() {
           <td>${e.role === "manager" ? "Quản lý" : "Bán hàng"}</td>
           <td>${escapeHtml(e.store_name || "--")}</td>
           <td>${escapeHtml(e.shift_name || "--")}</td>
-          <td>${formatMoney(e.base_salary)}</td>
+          <td>${formatMoney(e.base_salary)}/h</td>
           <td>${formatMoney(e.allowance || 0)}</td>
           <td>${e.commission_rate}%</td>
           <td>${e.status === "active" ? `<span class="badge badge-success">Hoạt động</span>` : `<span class="badge badge-danger">Đã khóa</span>`}</td>
@@ -1092,7 +1092,7 @@ function openAddEmployeeModal() {
         </div>
         <div class="grid-2">
           <div class="form-group"><label>Ca mặc định</label><select id="ae-shift">${shiftOpts}</select></div>
-          <div class="form-group"><label>Lương cơ bản (VNĐ/tháng)</label><input id="ae-salary" type="number" min="0" step="1" value="7500000" /></div>
+          <div class="form-group"><label>Lương theo giờ làm (VNĐ/giờ)</label><input id="ae-salary" type="number" min="0" step="1" value="35000" placeholder="Ví dụ: 35000" /></div>
         </div>
         <div class="grid-2">
           <div class="form-group"><label>Phụ cấp cố định (VNĐ/tháng)</label><input id="ae-allowance" type="number" min="0" step="1" value="500000" /></div>
@@ -1115,7 +1115,7 @@ function openAddEmployeeModal() {
           role: $("ae-role").value,
           store_id: Number($("ae-store").value),
           default_shift_id: Number($("ae-shift").value),
-          base_salary: Number($("ae-salary").value || 7000000),
+          base_salary: Number($("ae-salary").value || 35000),
           allowance: Number($("ae-allowance").value || 0),
           commission_rate: Number($("ae-comm").value || 2.0),
         }),
@@ -1157,7 +1157,7 @@ window.openEditEmployee = function (empId) {
           <div class="form-group"><label>Ca mặc định</label><select id="ee-shift">${shiftOpts}</select></div>
         </div>
         <div class="grid-2">
-          <div class="form-group"><label>Lương cơ bản (VNĐ)</label><input id="ee-salary" type="number" min="0" step="1" value="${emp.base_salary}" /></div>
+          <div class="form-group"><label>Lương theo giờ làm (VNĐ/giờ)</label><input id="ee-salary" type="number" min="0" step="1" value="${emp.base_salary}" /></div>
           <div class="form-group"><label>Phụ cấp cố định (VNĐ)</label><input id="ee-allowance" type="number" min="0" step="1" value="${emp.allowance || 0}" /></div>
         </div>
         <div class="grid-2">

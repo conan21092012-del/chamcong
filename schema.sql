@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS employees (
   pin_hash TEXT NOT NULL,
   store_id INTEGER REFERENCES stores(id),
   default_shift_id INTEGER REFERENCES shifts(id),
-  base_salary INTEGER NOT NULL DEFAULT 7000000,
+  base_salary INTEGER NOT NULL DEFAULT 35000,
   allowance INTEGER NOT NULL DEFAULT 0,
   commission_rate REAL NOT NULL DEFAULT 2.0,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -88,6 +88,11 @@ CREATE TABLE IF NOT EXISTS employee_bonuses (
   reason TEXT NOT NULL,
   created_by INTEGER REFERENCES employees(id),
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(work_date);

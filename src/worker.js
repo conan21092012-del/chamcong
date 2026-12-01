@@ -240,7 +240,7 @@ const SCHEMA_STATEMENTS = [
     pin_hash TEXT NOT NULL,
     store_id INTEGER REFERENCES stores(id),
     default_shift_id INTEGER REFERENCES shifts(id),
-    base_salary INTEGER NOT NULL DEFAULT 7000000,
+    base_salary INTEGER NOT NULL DEFAULT 35000,
     allowance INTEGER NOT NULL DEFAULT 0,
     commission_rate REAL NOT NULL DEFAULT 2.0,
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -297,6 +297,10 @@ const SCHEMA_STATEMENTS = [
     created_by INTEGER REFERENCES employees(id),
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance_logs(work_date)`,
   `CREATE INDEX IF NOT EXISTS idx_attendance_emp_date ON attendance_logs(employee_id, work_date)`,
   `CREATE INDEX IF NOT EXISTS idx_leave_status ON leave_requests(status)`,
@@ -306,6 +310,14 @@ const SCHEMA_STATEMENTS = [
 async function ensureDbReady(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA_STATEMENTS.map((s) => db.prepare(s)));
+
+  const migrated = await db.prepare("SELECT value FROM app_settings WHERE key = 'hourly_wage_migrated_v1'").first();
+  if (!migrated) {
+    await db.batch([
+      db.prepare("UPDATE employees SET base_salary = CAST(ROUND(base_salary / 208.0 / 1000.0) * 1000 AS INTEGER) WHERE base_salary >= 500000"),
+      db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('hourly_wage_migrated_v1', '1')"),
+    ]);
+  }
 
   const countRow = await db.prepare("SELECT COUNT(*) AS cnt FROM stores").first();
   if (Number(countRow?.cnt || 0) === 0) {
@@ -334,11 +346,11 @@ async function ensureDbReady(db) {
     const pin9999 = await hashPin("9999");
     const pin1234 = await hashPin("1234");
     const empStmts = [
-      ["QL001", "Nguyễn Minh Anh", "0901234560", "minhanh@sales.vn", "manager", pin9999, 1, 4, 15000000, 0, 1.0],
-      ["NV001", "Trần Bảo Ngọc", "0901234561", "baongoc@sales.vn", "staff", pin1234, 1, 1, 7500000, 0, 2.5],
-      ["NV002", "Lê Hoàng Nam", "0901234562", "hoangnam@sales.vn", "staff", pin1234, 1, 2, 7000000, 0, 2.0],
-      ["NV003", "Phạm Thùy Linh", "0901234563", "thuylinh@sales.vn", "staff", pin1234, 1, 4, 8000000, 0, 3.0],
-      ["NV004", "Võ Quốc Huy", "0901234564", "quochuy@sales.vn", "staff", pin1234, 2, 3, 7200000, 0, 2.5],
+      ["QL001", "Nguyễn Minh Anh", "0901234560", "minhanh@sales.vn", "manager", pin9999, 1, 4, 75000, 0, 1.0],
+      ["NV001", "Trần Bảo Ngọc", "0901234561", "baongoc@sales.vn", "staff", pin1234, 1, 1, 35000, 0, 2.5],
+      ["NV002", "Lê Hoàng Nam", "0901234562", "hoangnam@sales.vn", "staff", pin1234, 1, 2, 32000, 0, 2.0],
+      ["NV003", "Phạm Thùy Linh", "0901234563", "thuylinh@sales.vn", "staff", pin1234, 1, 4, 38000, 0, 3.0],
+      ["NV004", "Võ Quốc Huy", "0901234564", "quochuy@sales.vn", "staff", pin1234, 2, 3, 34000, 0, 2.5],
     ].map((e) =>
       db
         .prepare(
@@ -626,10 +638,9 @@ async function buildPayrollRows(db, month, storeId = null, employeeId = null) {
 
     const totalHours = Math.round(Number(agg?.total_hours || 0) * 100) / 100;
     const overtimeHours = Math.round(Number(agg?.overtime_hours || 0) * 100) / 100;
-    const regularHours = Math.round(Math.max(0, totalHours - overtimeHours) * 100) / 100;
-    const hourlyRate = Number(emp.base_salary || 0) / 208.0;
-    const basePay = Math.round(regularHours * hourlyRate);
-    const overtimePay = Math.round(overtimeHours * hourlyRate * 1.5);
+    const hourlyRate = Number(emp.base_salary || 0);
+    const basePay = Math.round(totalHours * hourlyRate);
+    const overtimePay = 0;
     const totalSales = Number(agg?.total_sales || 0);
     const commissionPay = Math.round(totalSales * (Number(emp.commission_rate || 0) / 100.0));
     const totalShifts = Number(agg?.total_shifts || 0);
@@ -637,7 +648,7 @@ async function buildPayrollRows(db, month, storeId = null, employeeId = null) {
     const bonusTotal = Number(bonusRow?.total || 0);
     const lateCount = Number(agg?.late_count || 0);
     const latePenalty = lateCount * 50000;
-    const netSalary = Math.max(0, basePay + overtimePay + commissionPay + allowance + bonusTotal - latePenalty);
+    const netSalary = Math.max(0, basePay + commissionPay + allowance + bonusTotal - latePenalty);
 
     rows.push({
       employee_id: emp.id,
@@ -1167,16 +1178,16 @@ export default {
 
         const payrollHeaders = [
           "Mã NV", "Họ và tên", "Cửa hàng", "Số ngày công", "Số ca",
-          "Tổng giờ làm", "Giờ tăng ca", "Số lần đi muộn", "Tổng phút muộn",
-          "Doanh số (VNĐ)", "Số đơn hàng", "Lương theo giờ (VNĐ)",
-          "Tiền tăng ca (VNĐ)", "Hoa hồng doanh số (VNĐ)", "Phụ cấp (VNĐ)",
+          "Giờ làm thực tế", "Lương/giờ (VNĐ)", "Số lần đi muộn", "Tổng phút muộn",
+          "Doanh số (VNĐ)", "Số đơn hàng", "Lương theo giờ làm (VNĐ)",
+          "Hoa hồng doanh số (VNĐ)", "Phụ cấp (VNĐ)",
           "Thưởng tháng (VNĐ)", "Khấu trừ đi muộn (VNĐ)", "Thực lĩnh (VNĐ)",
         ];
         const payrollRows = rows.map((r) => [
           r.emp_code, r.full_name, r.store_name || "",
-          r.total_days, r.total_shifts, r.total_hours, r.overtime_hours,
+          r.total_days, r.total_shifts, r.total_hours, r.base_salary,
           r.late_count, r.total_late_minutes, r.total_sales, r.total_orders,
-          r.base_pay, r.overtime_pay, r.commission_pay, r.allowance,
+          r.base_pay, r.commission_pay, r.allowance,
           r.bonus_total, r.late_penalty, r.net_salary,
         ]);
 
@@ -1186,9 +1197,9 @@ export default {
             "TỔNG", "", "",
             sum("total_days"), sum("total_shifts"),
             Math.round(sum("total_hours") * 100) / 100,
-            Math.round(sum("overtime_hours") * 100) / 100,
+            "",
             sum("late_count"), sum("total_late_minutes"), sum("total_sales"), sum("total_orders"),
-            sum("base_pay"), sum("overtime_pay"), sum("commission_pay"), sum("allowance"),
+            sum("base_pay"), sum("commission_pay"), sum("allowance"),
             sum("bonus_total"), sum("late_penalty"), sum("net_salary"),
           ]);
         }
@@ -1205,8 +1216,8 @@ export default {
             title: "Bang luong & Hoa hong",
             headers: payrollHeaders,
             rows: payrollRows,
-            moneyCols: [10, 12, 13, 14, 15, 16, 17, 18],
-            hoursCols: [6, 7],
+            moneyCols: [7, 10, 12, 13, 14, 15, 16, 17],
+            hoursCols: [6],
             hasTotalRow: rows.length > 0,
           },
           {
@@ -1280,7 +1291,7 @@ export default {
               pinHash,
               Number(body.store_id),
               Number(body.default_shift_id),
-              Math.max(0, Number(body.base_salary ?? 7000000)),
+              Math.max(0, Number(body.base_salary ?? 35000)),
               Math.max(0, Number(body.allowance ?? 0)),
               Math.min(50, Math.max(0, Number(body.commission_rate ?? 2.0))),
               vnNow.iso

@@ -116,7 +116,7 @@ const newMgr = await req(env, "/api/employees", {
     pin: "8888",
     store_id: 1,
     default_shift_id: 4,
-    base_salary: 14000000,
+    base_salary: 70000,
     allowance: 1000000,
     commission_rate: 1.0,
   },
@@ -124,12 +124,29 @@ const newMgr = await req(env, "/api/employees", {
 assert.equal(newMgr.status, 201);
 
 const bonusMonth = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 7);
+const curDay = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+const adjRes = await req(env, `/api/attendance/logs/${ciData.attendance.id}`, {
+  method: "PATCH",
+  token: mgrToken,
+  body: { check_in_time: `${curDay}T08:00:00`, check_out_time: `${curDay}T12:00:00` },
+});
+assert.equal(adjRes.status, 200);
+
 const bonusRes = await req(env, "/api/bonuses", {
   method: "POST",
   token: mgrToken,
   body: { employee_id: 2, bonus_month: bonusMonth, amount: 500000, reason: "Thưởng nóng" },
 });
 assert.equal(bonusRes.status, 201);
+
+const payrollCheck = await (await req(env, `/api/payroll?month=${bonusMonth}`, { token: mgrToken })).json();
+const nv1 = payrollCheck.rows.find((r) => r.emp_code === "NV001");
+assert.equal(nv1.total_hours, 4);
+assert.equal(nv1.base_salary, 35000);
+assert.equal(nv1.base_pay, 140000);
+assert.equal(nv1.commission_pay, 112500);
+assert.equal(nv1.bonus_total, 500000);
+assert.equal(nv1.net_salary, 752500);
 
 const payrollXlsxRes = await req(env, `/api/payroll/export?month=${bonusMonth}`, { token: mgrToken });
 assert.equal(payrollXlsxRes.status, 200);
